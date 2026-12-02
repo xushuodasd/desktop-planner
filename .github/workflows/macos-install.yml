@@ -41,7 +41,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npx --no-install electron-builder --mac dmg "--$MAC_ARCH" --publish never
+        run: |
+          if [[ -z "$CSC_LINK" ]]; then
+            unset CSC_LINK CSC_KEY_PASSWORD
+          fi
+          npx --no-install electron-builder --mac dmg "--$MAC_ARCH" --publish never
       - name: Install and open the packaged application
         run: bash scripts/test/macos-install.sh
       - name: Save the verified DMG
