@@ -41,9 +41,9 @@ info="$installed/Contents/Info.plist"
 executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info")
 binary="$installed/Contents/MacOS/$executable"
 [[ "$(lipo -archs "$binary")" = "$expected_arch" ]]
+codesign --verify --deep --strict --verbose=2 "$installed"
 
 if [[ "${1:-}" = --distribution ]]; then
-  codesign --verify --deep --strict --verbose=2 "$installed"
   xcrun stapler validate "$installed"
   syspolicy_check distribution "$installed"
   exit
