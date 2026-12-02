@@ -1,12 +1,12 @@
 {
   "name": "desktop-planner",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "桌面悬浮工作计划板（构建入口）",
   "author": "desktop-planner",
   "license": "MIT",
   "scripts": {
-    "start": "electron app --no-sandbox --user-data-dir=data/appdata",
+    "start": "node scripts/start.js",
     "dist": "node scripts/run-dist.js",
     "dist:dir": "node scripts/run-dist.js --dir"
   },
@@ -28,29 +28,29 @@
       "**/*",
       "!**/*.map"
     ],
-    "extraResources": [
-      {
-        "from": "scripts/tray-host.ps1",
-        "to": "scripts/tray-host.ps1"
-      },
-      {
-        "from": "scripts/tray-menu.cs",
-        "to": "scripts/tray-menu.cs"
-      },
-      {
-        "from": "scripts/start-tray-host.vbs",
-        "to": "scripts/start-tray-host.vbs"
-      },
-      {
-        "from": "app/assets/tray-win.ico",
-        "to": "scripts/tray-win.ico"
-      },
-      {
-        "from": "app/assets/icon.ico",
-        "to": "scripts/icon.ico"
-      }
-    ],
     "win": {
+      "extraResources": [
+        {
+          "from": "scripts/tray-host.ps1",
+          "to": "scripts/tray-host.ps1"
+        },
+        {
+          "from": "scripts/tray-menu.cs",
+          "to": "scripts/tray-menu.cs"
+        },
+        {
+          "from": "scripts/start-tray-host.vbs",
+          "to": "scripts/start-tray-host.vbs"
+        },
+        {
+          "from": "app/assets/tray-win.ico",
+          "to": "scripts/tray-win.ico"
+        },
+        {
+          "from": "app/assets/icon.ico",
+          "to": "scripts/icon.ico"
+        }
+      ],
       "icon": "app/assets/icon.ico",
       "target": [
         {
@@ -64,6 +64,20 @@
       "artifactName": "desktop-planner-Setup-${version}.${ext}",
       "signAndEditExecutable": false,
       "signDlls": false
+    },
+    "mac": {
+      "icon": "app/assets/icon.png",
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "desktop-planner-${version}-mac-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,

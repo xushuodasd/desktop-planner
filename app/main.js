@@ -50,6 +50,9 @@ earlyLog(`enter main.js electron=${process.versions.electron || '?'} exec=${proc
 const APP_DIR = __dirname; // 开发：<绿文件夹>\app；打包：app.asar 内
 
 const IS_PACKAGED = app.isPackaged;
+const IS_MAC = process.platform === 'darwin';
+const IS_WINDOWS = process.platform === 'win32';
+const AUTOSTART_AVAILABLE = IS_WINDOWS || (IS_MAC && IS_PACKAGED);
 
 earlyLog(`packaged=${IS_PACKAGED} dirname=${APP_DIR}`);
 
@@ -769,6 +772,7 @@ function broadcastSettings() {
 
 
 function loginItemOptions() {
+  if (!IS_WINDOWS) return {};
   const loginArgs = ['--no-sandbox', `--user-data-dir=${CHROMIUM_DATA_DIR}`];
 
   // 自启参数与本机兼容参数保持一致（--no-sandbox + ASCII userData）
@@ -805,9 +809,12 @@ function applyAutostart(enabled) {
 
 function currentAutostart() {
 
+  if (!AUTOSTART_AVAILABLE) return false;
+
   try {
 
-    return app.getLoginItemSettings(loginItemOptions()).openAtLogin === true;
+    const item = app.getLoginItemSettings(loginItemOptions());
+    return item.openAtLogin === true || (IS_MAC && item.status === 'requires-approval');
 
   } catch (err) {
 
@@ -890,11 +897,7 @@ function windowIcon() {
 
 function createPanel() {
 
-  // 不用 transparent：Windows 上透明无边框窗口会缩成几十像素，并且不进任务栏。
-
-  // resizable 先保持 true：show:false 时系统会给一个约 30px 的占位尺寸，
-
-  // resizable:false 会把这个错误尺寸锁死，之后 setBounds 不再生效。
+  // Windows 的透明窗口先允许调整尺寸，避免 show:false 时的占位尺寸被锁死。
 
   panel = new BrowserWindow({
 
@@ -904,7 +907,7 @@ function createPanel() {
 
     title: '悬浮工作台',
 
-    icon: windowIcon(),
+    icon: IS_MAC ? undefined : windowIcon(),
 
     show: false,
 
@@ -926,7 +929,7 @@ function createPanel() {
 
     skipTaskbar: true,
 
-    resizable: true,
+    resizable: !IS_MAC,
 
     maximizable: false,
 
@@ -949,9 +952,11 @@ function createPanel() {
 
   panel.once('ready-to-show', () => {
     if (!panel || panel.isDestroyed()) return;
-    const icon = windowIcon();
-    if (icon) panel.setIcon(icon);
-    panel.setResizable(false);
+    if (!IS_MAC) {
+      const icon = windowIcon();
+      if (icon) panel.setIcon(icon);
+      panel.setResizable(false);
+    }
     showPanel(true);
   });
 
@@ -978,21 +983,23 @@ function openSettingsWindow() {
     width: 420,
     height: 430,
     title: '设置 - 悬浮工作台',
-    icon: windowIcon(),
+    icon: IS_MAC ? undefined : windowIcon(),
     show: false,
     resizable: false,
     maximizable: false,
     fullscreenable: false,
     autoHideMenuBar: true,
     alwaysOnTop: true,
-    backgroundMaterial: 'acrylic',
+    ...(IS_WINDOWS && { backgroundMaterial: 'acrylic' }),
     webPreferences: commonWebPreferences(),
   });
   settingsWin.setMenuBarVisibility(false);
   settingsWin.loadFile(path.join(APP_DIR, 'settings.html'));
   settingsWin.once('ready-to-show', () => {
     if (!settingsWin || settingsWin.isDestroyed()) return;
-    try { settingsWin.setBackgroundMaterial('acrylic'); } catch (err) { /* Win10 无此材质 */ }
+    if (IS_WINDOWS) {
+      try { settingsWin.setBackgroundMaterial('acrylic'); } catch (err) { /* Win10 无此材质 */ }
+    }
     settingsWin.show();
     settingsWin.focus();
   });
@@ -1280,7 +1287,9 @@ function tuckPanel() {
   panelDock = { docked: true, revealed: false, x: pb.x, top };
   sendPanelState();
   startDockPoll();
-  slidePanelTo(top - PANEL_H, DOCK_TUCK_MS);
+  // macOS 会把窗口限制在菜单栏下方，贴顶时直接切换到触发条。
+  if (IS_MAC) finishDockSlide();
+  else slidePanelTo(top - PANEL_H, DOCK_TUCK_MS);
 }
 
 function revealPanel() {
@@ -1289,12 +1298,13 @@ function revealPanel() {
   panelDock.revealed = true;
   if (!panel.isVisible()) {
     panelAnimating = true;
-    setPanelBounds(panelDock.x, panelDock.top - PANEL_H);
+    setPanelBounds(panelDock.x, IS_MAC ? panelDock.top : panelDock.top - PANEL_H);
     panel.showInactive();
   }
   hideDockStrip();
   sendPanelState();
-  slidePanelTo(panelDock.top, DOCK_REVEAL_MS);
+  if (IS_MAC) finishDockSlide();
+  else slidePanelTo(panelDock.top, DOCK_REVEAL_MS);
 }
 
 function undockPanel() {
@@ -1323,7 +1333,7 @@ function showPanel(focus) {
   else if (!panel.isVisible()) panel.showInactive();
 
   positionPanelFromSettings();
-  panel.setSkipTaskbar(true);
+  if (!IS_MAC) panel.setSkipTaskbar(true);
 
   sendPanelState();
 
@@ -1469,13 +1479,14 @@ function rebuildTrayMenu() {
 
       type: 'checkbox',
 
+      enabled: AUTOSTART_AVAILABLE,
       checked: currentAutostart(),
 
       click: (item) => {
 
         applyAutostart(item.checked);
 
-        board.settings.autostart = !!item.checked;
+        board.settings.autostart = IS_MAC ? currentAutostart() : !!item.checked;
 
         persistBoardSoon(); // 与 settings:set 同走防抖落盘（P2-3）
 
@@ -1516,6 +1527,8 @@ function rebuildTrayMenu() {
 
 
 function killTrayHostSync() {
+
+  if (!IS_WINDOWS) return;
 
   try {
 
@@ -1588,6 +1601,14 @@ function createTray() {
     tray = null;
 
   }
+
+  if (IS_MAC) {
+    tray = new Tray(path.join(APP_DIR, 'assets', 'trayTemplate.png'));
+    tray.setToolTip('悬浮工作台');
+    rebuildTrayMenu();
+    return;
+  }
+  if (!IS_WINDOWS) return;
 
   // 必须同步杀旧托盘；异步 taskkill 会误杀刚启动的新进程
 
@@ -2042,19 +2063,21 @@ function openReviewWindow() {
     minWidth: 720,
     minHeight: 520,
     title: '回顾 - 悬浮工作台',
-    icon: windowIcon(),
+    icon: IS_MAC ? undefined : windowIcon(),
     show: false,
     resizable: true,
     maximizable: true,
     autoHideMenuBar: true,
-    backgroundMaterial: 'acrylic',
+    ...(IS_WINDOWS && { backgroundMaterial: 'acrylic' }),
     webPreferences: commonWebPreferences(),
   });
   reviewWin.setMenuBarVisibility(false);
   reviewWin.loadFile(path.join(APP_DIR, 'review.html'));
   reviewWin.once('ready-to-show', () => {
     if (!reviewWin || reviewWin.isDestroyed()) return;
-    try { reviewWin.setBackgroundMaterial('acrylic'); } catch (err) { /* Win10 无此材质 */ }
+    if (IS_WINDOWS) {
+      try { reviewWin.setBackgroundMaterial('acrylic'); } catch (err) { /* Win10 无此材质 */ }
+    }
     reviewWin.show();
     reviewWin.focus();
   });
@@ -2114,7 +2137,10 @@ function registerIpc() {
 
 
 
-  ipcMain.handle('settings:get', () => ({ settings: board.settings }));
+  ipcMain.handle('settings:get', () => {
+    if (IS_MAC) board.settings.autostart = currentAutostart();
+    return { settings: board.settings, autostartAvailable: AUTOSTART_AVAILABLE };
+  });
 
   ipcMain.handle('settings:copy-mcp', (event, format) => {
     if (!settingsWin || event.sender !== settingsWin.webContents) return false;
@@ -2123,7 +2149,9 @@ function registerIpc() {
     const args = [path.join(APP_DIR, 'mcp-server.js'), DATA_DIR];
     const env = { ELECTRON_RUN_AS_NODE: '1' };
     if (format === 'codex') {
-      const quote = (value) => "'" + value.replaceAll("'", "''") + "'";
+      const quote = IS_WINDOWS
+        ? (value) => "'" + value.replaceAll("'", "''") + "'"
+        : (value) => "'" + value.replaceAll("'", "'\\''") + "'";
       clipboard.writeText(`codex mcp add desktop-planner --env ELECTRON_RUN_AS_NODE=1 -- ${[command, ...args].map(quote).join(' ')}`);
     } else {
       clipboard.writeText(JSON.stringify({ mcpServers: { 'desktop-planner': { command, args, env } } }, null, 2));
@@ -2151,11 +2179,11 @@ function registerIpc() {
 
         }
 
-        if (typeof patch.autostart === 'boolean' && patch.autostart !== currentAutostart()) {
+        if (AUTOSTART_AVAILABLE && typeof patch.autostart === 'boolean') {
 
-          applyAutostart(patch.autostart);
+          if (patch.autostart !== currentAutostart()) applyAutostart(patch.autostart);
 
-          board.settings.autostart = patch.autostart;
+          board.settings.autostart = IS_MAC ? currentAutostart() : patch.autostart;
 
           rebuildTrayMenu();
 
@@ -2292,7 +2320,7 @@ if (!gotLock) {
 
     // 独立 AppId + 中文名，方便 Win11 通知区按「悬浮工作台」识别，而不是 Electron
 
-    app.setAppUserModelId('com.desktop-planner.workboard');
+    if (IS_WINDOWS) app.setAppUserModelId('com.desktop-planner.workboard');
 
     try { app.setName('悬浮工作台'); } catch (err) { /* ignore */ }
 
@@ -2318,7 +2346,8 @@ if (!gotLock) {
 
     // Win11：窗口尚未就绪时建托盘，偶发「Electron 认为成功但通知区不显示」
 
-    setTimeout(() => createTray(), 400);
+    if (IS_WINDOWS) setTimeout(() => createTray(), 400);
+    else createTray();
 
   });
 
@@ -2368,7 +2397,7 @@ app.on('will-quit', () => {
 
 app.on('window-all-closed', () => {
 
-  app.quit(); // 窗口都关闭（退出流程）时结束进程
+  if (!IS_MAC) app.quit();
 
 });
 
@@ -2376,7 +2405,7 @@ app.on('window-all-closed', () => {
 
 app.on('activate', () => {
 
-  // Windows 下无意义，保留空实现
+  if (IS_MAC && panel && !panel.isDestroyed() && !panel.isVisible()) showPanel(true);
 
 });
 

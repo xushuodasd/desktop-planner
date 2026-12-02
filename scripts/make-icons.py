@@ -78,6 +78,18 @@ def save_png(img, size, path):
     img.resize((size, size), Image.LANCZOS).save(path)
 
 
+def save_mac_tray_icons():
+    img = Image.new("RGBA", (64, 64))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((7, 12, 19, 24), fill="black")
+    for x, y, end in ((26, 14, 56), (26, 29, 50), (26, 44, 54)):
+        draw.rounded_rectangle((x, y, end, y + 7), radius=4, fill="black")
+    for size, dpi, suffix in ((16, 72, ""), (32, 144, "@2x")):
+        img.resize((size, size), Image.LANCZOS).save(
+            os.path.join(ASSETS, f"trayTemplate{suffix}.png"), dpi=(dpi, dpi)
+        )
+
+
 def save_ico(img, path, sizes):
     img.save(path, format="ICO", sizes=[(s, s) for s in sizes])
 
@@ -92,6 +104,8 @@ for name in ("tray-win.png", "tray.png"):
     save_png(tray, 32, os.path.join(ASSETS, name))
 for name in ("tray-win.ico", "tray.ico"):
     save_ico(tray, os.path.join(ASSETS, name), [16, 20, 24, 32, 40, 48])
+
+save_mac_tray_icons()
 
 print("icons written to", ASSETS)
 

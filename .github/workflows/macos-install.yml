@@ -1,0 +1,55 @@
+name: Verify macOS installation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/macos-release-check
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and launch (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    env:
+      MAC_ARCH: ${{ matrix.arch }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/test/mcp.test.js
+      - name: Build the DMG
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx --no-install electron-builder --mac dmg "--$MAC_ARCH" --publish never
+      - name: Install and open the packaged application
+        run: bash scripts/test/macos-install.sh
+      - name: Save the verified DMG
+        uses: actions/upload-artifact@v6
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+      - name: Verify distribution signature and notarization
+        run: bash scripts/test/macos-install.sh --distribution

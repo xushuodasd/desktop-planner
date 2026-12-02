@@ -4,7 +4,7 @@
   <img src="app/assets/icon.png" alt="悬浮工作台图标" width="88">
 </p>
 
-Win11 桌面悬浮工作计划板：单面板悬浮窗（360×560，无边框、半透明）、贴顶自动隐藏（QQ 式）、本地 JSON（方便 AI 读写）、离线无账号。
+适用于 Windows 11 和 macOS 的桌面悬浮工作计划板：单面板悬浮窗（360×560，无边框、半透明）、贴顶自动隐藏（QQ 式）、本地 JSON（方便 AI 读写）、离线无账号。
 
 <p align="center">
   <img src="docs/images/panel.png" alt="主面板：待办列表与时间输入" width="240">
@@ -44,24 +44,38 @@ Win11 桌面悬浮工作计划板：单面板悬浮窗（360×560，无边框、
 
 > 说明：早期版本曾使用「悬浮球」形态，现已**彻底移除**（`app/ball.html`、`app/ball.js`、`ball:*` IPC 与 `settings.ballPosition / ballDock` 均已删除），程序只保留一个 360×560 的无边框面板窗口。
 
+## macOS
+
+在 Mac 上安装 Node.js 22.12 或更新版本后，从项目根目录运行：
+
+```bash
+npm ci
+npm start        # 开发运行
+npm run dist     # dist/ 中生成 Apple Silicon (arm64) 和 Intel (x64) 两个 DMG
+npm run dist:dir  # 仅生成当前架构的 .app
+```
+
+点击菜单栏的工作台图标，可以打开面板、回顾或设置，也可以退出。将面板拖到菜单栏下方的工作区顶部即可收起，悬停在短横条上会重新展开。登录自启可在安装后的应用中设置。若系统要求批准，请到 macOS 系统设置的「登录项」中允许。签名和公证后更可靠。
+
 ## 数据位置
 
 | 运行方式 | 数据文件 |
 |---|---|
-| 安装包 / 便携打包（`app.isPackaged`） | `%USERPROFILE%\Documents\悬浮工作台\workboard.json`（仅设置）+ `months\YYYY-MM.json`（每月明细） |
+| Windows 安装包 / 便携打包 | `%USERPROFILE%\Documents\悬浮工作台\workboard.json`（仅设置）+ `months\YYYY-MM.json`（每月明细） |
+| macOS 安装包 | `~/Documents/悬浮工作台/workboard.json`（仅设置）+ `months/YYYY-MM.json`（每月明细） |
 | 开发绿文件夹 | 项目根 `data\workboard.json`（仅设置）+ `data\months\YYYY-MM.json`（每月明细） |
 
 `workboard.json` 只保存 `schemaVersion: 2` 与 `settings`；每天的计划/已办写入所在月份分片，月份文件按需加载。
 旧版（`schemaVersion: 1`，`days` 全在根文件）启动时自动拆分到月分片。首次迁移先备份为 `workboard.v1.bak`，所有分片写入成功后才替换根文件。迁移失败时仍可查看旧记录，应用保留原文件并暂停保存，重启后重试。
 
-## 升级（覆盖安装）
+## Windows 升级（覆盖安装）
 
 - 直接运行新版 `desktop-planner-Setup-*.exe` 即可：`appId` 固定，NSIS 会先卸旧程序文件再装新版，桌面/开始菜单快捷方式与控制面板卸载项都只有一份，不会出现两套。
 - 工作数据在「文档\悬浮工作台」，与安装目录无关，覆盖安装/卸载都不删除；Chromium 缓存在 `%APPDATA%\desktop-planner\appdata`。
 - 升级时**沿用原来的安装目录**。如果上一版用了默认路径，直接接受安装向导的预填路径即可。改到其他目录可能留下旧程序文件。
 - 升级后请用新快捷方式启动，不要再双击旧的 1.0.0 exe（旧代码不认识 `months\` 目录，只读写根文件）。
 
-## 开发调试
+## Windows 开发调试
 
 ```powershell
 # 首次：准备 Electron 43.3.0 到 runtime\
@@ -71,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-runtime.ps1
 # 启动悬浮工作台.vbs  或  启动.bat
 ```
 
-开发态命令（VBS/BAT 内部即为此参数，`npm start` 等价于最后一条）：
+VBS/BAT 启动时使用以下参数，`npm start` 也会为 Windows 传入相同参数：
 
 ```powershell
 runtime\DesktopPlanner.exe --no-sandbox "--user-data-dir=<项目>\data\appdata" "<项目>\app"
@@ -84,7 +98,7 @@ runtime\DesktopPlanner.exe --no-sandbox "--user-data-dir=<项目>\data\appdata" 
 
 **注意：** 在 Cursor / 部分自动化终端里启动 Electron 常会得到退出码 `-2147483645` 并秒退，属环境限制，不代表程序逻辑一定坏了。请用资源管理器双击 VBS/BAT 验证。
 
-## 打包
+## Windows 打包
 
 ```powershell
 npm install --registry https://registry.npmmirror.com
@@ -115,9 +129,9 @@ npm run dist:dir      # 仅解压目录 → dist\win-unpacked\
 
 ## 本地 AI 连接
 
-从托盘打开「设置」→「AI 连接（只读）」。复制出来的配置已包含当前安装路径和数据目录。
+从 Windows 托盘或 macOS 菜单栏打开「设置」→「AI 连接（只读）」。复制出来的配置已包含当前安装路径和数据目录。
 
-- **Codex**：点「复制 Codex 命令」，在 PowerShell 中运行，再重新打开会话。[Codex MCP 文档](https://developers.openai.com/codex/mcp)
+- **Codex**：点「复制 Codex 命令」，在 Windows PowerShell 或 macOS 终端中运行，再重新打开会话。[Codex MCP 文档](https://developers.openai.com/codex/mcp)
 - **TRAE / WorkBuddy**：点「复制 MCP JSON」，把 `mcpServers` 下的 `desktop-planner` 项合并到客户端的本地 MCP 设置。已有的服务配置可保留。[TRAE 配置文档](https://docs.trae.cn/ide_add-mcp-servers) · [WorkBuddy 连接器文档](https://open.workbuddy.cn/docs/connector)
 
 接入后可以问「列出所有未完成的待办」或「总结从 11 月 16 日到 11 月 20 日的已办」。`list_pending_tasks` 默认查询截至今天的未完成事项，`list_completed_tasks` 默认查询今天的已办。两项工具支持日期、关键词和分页。
